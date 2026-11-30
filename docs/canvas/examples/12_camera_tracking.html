@@ -3,9 +3,14 @@
 Finds the largest blob of a chosen color in the camera image and pans
 a servo so that the robot's "head" always points at it.
 
-The camera image is 640×480 pixels. A P-controller converts the
-horizontal offset of the blob from the image center into a servo
-correction. Use robot.plot() to watch the error shrink.
+A P-controller converts the blob's horizontal offset from the image
+centre into a servo correction. Use robot.plot() to watch the error
+shrink.
+
+find_blob() returns a dictionary for the largest blob — or None if the
+color isn't in view — with its "center", "area", "box", "offset_px",
+"offset", "angle_deg", "distance_cm" and "circularity". Use find_blobs()
+for a list of every blob, largest first.
 
 Hardware
 --------
@@ -14,14 +19,15 @@ Hardware
 
 Tuning
 ------
-Change TARGET_COLOR to one of: "red", "green", "blue", "yellow"
-(or tune your own HSV bounds inside camera.color_mask).
+Change TARGET_COLOR to one of: "red", "orange", "yellow", "green",
+"blue". If your object isn't picked up well under your lighting, run
+18_color_sample.py to measure its color and add it with
+cam.add_color().
 """</span>
 
 <span style="color:#C586C0">from</span> <span style="color:#4EC9B0">redwing</span> <span style="color:#C586C0">import</span> <span style="color:#4EC9B0">Robot</span>
 
 <span style="color:#4FC1FF">TARGET_COLOR</span>  = <span style="color:#CE9178">"red"</span>
-<span style="color:#4FC1FF">FRAME_WIDTH</span>   = <span style="color:#B5CEA8">640</span>
 <span style="color:#4FC1FF">SERVO_CENTER</span>  = <span style="color:#B5CEA8">150</span>    <span style="color:#6A9955"># degrees (mid-point of 300° range)</span>
 <span style="color:#4FC1FF">KP</span>            = <span style="color:#B5CEA8">0.05</span>   <span style="color:#6A9955"># proportional gain: pixels → degrees of correction</span>
 
@@ -32,24 +38,24 @@ Change TARGET_COLOR to one of: "red", "green", "blue", "yellow"
 
 <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">start</span>()
 
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">setup_colors</span>(<span style="color:#9CDCFE">min_area</span>=<span style="color:#B5CEA8">300</span>)   <span style="color:#6A9955"># ignore blobs smaller than 300 pixels</span>
+
 <span style="color:#9CDCFE">pan</span>.<span style="color:#DCDCAA">set_angle</span>(<span style="color:#4FC1FF">SERVO_CENTER</span>)  <span style="color:#6A9955"># start centered</span>
 <span style="color:#9CDCFE">current_angle</span> = <span style="color:#4EC9B0">float</span>(<span style="color:#4FC1FF">SERVO_CENTER</span>)
 
 <span style="color:#C586C0">while</span> <span style="color:#569CD6">True</span>:
     <span style="color:#9CDCFE">frame</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()
-    <span style="color:#9CDCFE">mask</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">color_mask</span>(<span style="color:#9CDCFE">frame</span>, <span style="color:#4FC1FF">TARGET_COLOR</span>)
-    <span style="color:#9CDCFE">blob</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_largest_contour</span>(<span style="color:#9CDCFE">mask</span>)
+    <span style="color:#9CDCFE">blob</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blob</span>(<span style="color:#4FC1FF">TARGET_COLOR</span>, <span style="color:#9CDCFE">frame</span>)
 
     <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">blob</span> <span style="color:#569CD6">is</span> <span style="color:#569CD6">not</span> <span style="color:#569CD6">None</span>:
-        <span style="color:#9CDCFE">cx</span>, <span style="color:#9CDCFE">cy</span>, <span style="color:#9CDCFE">area</span> = <span style="color:#9CDCFE">blob</span>
-        <span style="color:#9CDCFE">error</span> = <span style="color:#9CDCFE">cx</span> - <span style="color:#4FC1FF">FRAME_WIDTH</span> / <span style="color:#B5CEA8">2</span>          <span style="color:#6A9955"># pixels left/right of center</span>
+        <span style="color:#9CDCFE">error</span> = <span style="color:#9CDCFE">blob</span>[<span style="color:#CE9178">"offset_px"</span>]             <span style="color:#6A9955"># pixels right of center</span>
         <span style="color:#9CDCFE">correction</span> = <span style="color:#4FC1FF">KP</span> * <span style="color:#9CDCFE">error</span>
         <span style="color:#9CDCFE">current_angle</span> = <span style="color:#DCDCAA">max</span>(<span style="color:#B5CEA8">0</span>, <span style="color:#DCDCAA">min</span>(<span style="color:#B5CEA8">300</span>, <span style="color:#9CDCFE">current_angle</span> + <span style="color:#9CDCFE">correction</span>))
         <span style="color:#9CDCFE">pan</span>.<span style="color:#DCDCAA">set_angle</span>(<span style="color:#9CDCFE">current_angle</span>)
 
-        <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"blob_x"</span>,      <span style="color:#9CDCFE">cx</span>)
+        <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"blob_x"</span>,      <span style="color:#9CDCFE">blob</span>[<span style="color:#CE9178">"center"</span>][<span style="color:#B5CEA8">0</span>])
         <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"error_px"</span>,    <span style="color:#9CDCFE">error</span>)
         <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"servo_angle"</span>, <span style="color:#9CDCFE">current_angle</span>)
 
-    <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">frame</span>)
+    <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_blobs</span>(<span style="color:#9CDCFE">frame</span>, <span style="color:#9CDCFE">blob</span>))
     <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">sleep</span>(<span style="color:#B5CEA8">0.05</span>)</pre>

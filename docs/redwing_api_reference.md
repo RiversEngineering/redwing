@@ -273,14 +273,38 @@ frame = cam.read()                     # numpy BGR array (OpenCV-compatible)
 cam.show()                              # show raw feed on dashboard
 cam.show(frame)                          # show a processed frame instead
 
-mask = cam.color_mask(frame, "red")      # "red"/"green"/"blue"/"yellow"/"orange"
+cam.set_focal_px(280)                    # for distance/angle (blobs + tags); 640 px wide, auto-scaled
+                                         # 280 = AR0234 2.1 mm lens, ~450 = typical 70° webcam
+```
+Color blobs. Each blob is a dict, like AprilTags:
+```python
+cam.setup_colors(min_area=200, object_width_cm=None)   # optional; width (e.g. ball) → distance_cm
+blobs = cam.find_blobs("red", frame)     # every blob, largest first; [] if none
+blob  = cam.find_blob("red", frame)      # largest, or None
+cam.find_blobs(["red", "blue"], frame)   # several colors at once (blob["color"] says which)
+cam.show(cam.draw_blobs(frame, blobs))   # box + label; also takes one blob or None
+
+# colors: "red" "orange" "yellow" "green" "blue", your own, or an HSV range
+cam.add_color("ball", (5, 140, 90), (29, 255, 255))    # (h, s, v): H 0-179, S/V 0-255; lo H > hi H wraps
+sample = cam.sample_color(frame)         # HSV in the centre square → sample["lower"], ["upper"], ["reliable"]
+cam.show(cam.draw_color_sample(frame, sample))   # shows the square (see example 18)
+
+blob["color"]        # which color matched ("custom" for an HSV range)
+blob["center"]       # (x, y) pixels
+blob["area"]         # pixels
+blob["box"]          # (x, y, w, h); also blob["width_px"], blob["height_px"]
+blob["offset_px"]    # pixels from image centre, + = right; blob["offset"] = -1.0 … +1.0
+blob["angle_deg"]    # direction, + = LEFT (CCW): drive.rotate_by(blob["angle_deg"]) faces it
+blob["distance_cm"]  # None unless object_width_cm was set
+blob["circularity"]  # 0-1, 1 = perfect circle
+
+mask = cam.color_mask(frame, "red")      # lower-level: binary mask (same color options)
 x, y, area = cam.find_largest_contour(mask)   # (None, None, 0) if nothing found
 ```
 AprilTags (36h11 by default). Each tag is a dict; the list is nearest first, `[]` if none:
 ```python
-cam.setup_apriltags(tag_size_cm=10, focal_px=280)   # once; focal_px is for 640 px wide, auto-scaled
-                                                    # 280 = AR0234 2.1 mm lens, ~450 = typical 70° webcam
-                                                    # family="36h11" / "36h10" / "25h9" / "16h5"
+cam.setup_apriltags(tag_size_cm=10)      # once; focal_px=... also accepted (same as set_focal_px)
+                                         # family="36h11" / "36h10" / "25h9" / "16h5"
 tags = cam.find_apriltags(frame)          # frame optional (reads the camera if left out)
 tag  = cam.find_apriltag(3, frame)        # one tag by ID, or None
 cam.show(cam.draw_apriltags(frame, tags)) # outline + label; also takes one tag or None

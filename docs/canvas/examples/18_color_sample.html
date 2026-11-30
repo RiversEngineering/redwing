@@ -1,0 +1,63 @@
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#CE9178">"""Example 18 — Measure an object's color for tracking.
+
+The built-in colors ("red", "blue", …) are rough guesses, and lighting
+changes how colors look to the camera. This example measures the real
+color of your object so you can track it reliably.
+
+How to use it
+-------------
+1. Run this program and open the camera view on the dashboard.
+2. Hold the object so it fills the white square in the middle.
+3. Copy the add_color(...) line from the dashboard log into your own
+   program, after robot.start():
+
+       cam.add_color("ball", (5, 140, 90), (29, 255, 255))
+       ball = cam.find_blob("ball")
+
+While it runs, everything matching the measured color is boxed in
+green, so you can see straight away whether the range picks up just
+your object, or also things in the background.
+
+HSV
+---
+Colors are measured as HSV: hue (which color, 0–179 in OpenCV),
+saturation (how strong, 0–255) and value (how bright, 0–255). Pale,
+grey, white or black objects have low saturation and are hard to track
+by color — the dashboard says "too pale/dark" if so.
+
+Hardware
+--------
+- Pi camera or USB webcam (connected to Raspberry Pi)
+"""</span>
+
+<span style="color:#C586C0">from</span> <span style="color:#4EC9B0">redwing</span> <span style="color:#C586C0">import</span> <span style="color:#4EC9B0">Robot</span>
+
+<span style="color:#4FC1FF">COLOR_NAME</span> = <span style="color:#CE9178">"ball"</span>   <span style="color:#6A9955"># name to use in the add_color() line</span>
+
+<span style="color:#9CDCFE">robot</span> = <span style="color:#4EC9B0">Robot</span>()
+<span style="color:#9CDCFE">cam</span>   = <span style="color:#9CDCFE">robot</span>.<span style="color:#9CDCFE">camera</span>
+
+<span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">start</span>()
+
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">setup_colors</span>(<span style="color:#9CDCFE">min_area</span>=<span style="color:#B5CEA8">300</span>)
+
+<span style="color:#9CDCFE">frames</span> = <span style="color:#B5CEA8">0</span>
+<span style="color:#C586C0">while</span> <span style="color:#569CD6">True</span>:
+    <span style="color:#9CDCFE">frame</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()
+    <span style="color:#9CDCFE">sample</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">sample_color</span>(<span style="color:#9CDCFE">frame</span>)
+
+    <span style="color:#6A9955"># Preview: box everything that matches the measured range</span>
+    <span style="color:#9CDCFE">blobs</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blobs</span>((<span style="color:#9CDCFE">sample</span>[<span style="color:#CE9178">"lower"</span>], <span style="color:#9CDCFE">sample</span>[<span style="color:#CE9178">"upper"</span>]), <span style="color:#9CDCFE">frame</span>)
+    <span style="color:#9CDCFE">shown</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_blobs</span>(<span style="color:#9CDCFE">frame</span>, <span style="color:#9CDCFE">blobs</span>)
+    <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_color_sample</span>(<span style="color:#9CDCFE">shown</span>, <span style="color:#9CDCFE">sample</span>))
+
+    <span style="color:#9CDCFE">frames</span> += <span style="color:#B5CEA8">1</span>
+    <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">frames</span> % <span style="color:#B5CEA8">20</span> == <span style="color:#B5CEA8">0</span>:   <span style="color:#6A9955"># about once a second</span>
+        <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">sample</span>[<span style="color:#CE9178">"reliable"</span>]:
+            <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">log</span>(
+                <span style="color:#569CD6">f</span><span style="color:#CE9178">'</span><span style="color:#CE9178">cam.add_color("</span><span style="color:#569CD6">{</span><span style="color:#4FC1FF">COLOR_NAME</span><span style="color:#569CD6">}</span><span style="color:#CE9178">", </span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">sample</span>[<span style="color:#CE9178">"lower"</span>]<span style="color:#569CD6">}</span><span style="color:#CE9178">, </span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">sample</span>[<span style="color:#CE9178">"upper"</span>]<span style="color:#569CD6">}</span><span style="color:#CE9178">)</span><span style="color:#CE9178">'</span>
+            )
+        <span style="color:#C586C0">else</span>:
+            <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">log</span>(<span style="color:#569CD6">f</span><span style="color:#CE9178">"</span><span style="color:#CE9178">HSV </span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">sample</span>[<span style="color:#CE9178">'hsv'</span>]<span style="color:#569CD6">}</span><span style="color:#CE9178"> — too pale or dark to track well</span><span style="color:#CE9178">"</span>)
+
+    <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">sleep</span>(<span style="color:#B5CEA8">0.05</span>)</pre>
