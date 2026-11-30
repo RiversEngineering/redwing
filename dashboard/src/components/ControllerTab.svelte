@@ -8,10 +8,13 @@
   import FaceButtons     from './FaceButtons.svelte';
   import ShoulderButton  from './ShoulderButton.svelte';
   import LidarRadar      from './LidarRadar.svelte';
+  import CameraFeed      from './CameraFeed.svelte';
 
   // ── Center panel visibility ────────────────────────────────────────────
   let showCamera = true;
   let showLidar  = false;
+  let pickerMode = false;   // colour picker on the camera feed
+  $: if (!showCamera) pickerMode = false;
 
   // ── LIDAR display config ───────────────────────────────────────────────
   let lidarOffset  = 0;    // degrees CCW rotation (+ = sensor turned left)
@@ -272,6 +275,26 @@
         </svg>
         LIDAR
       </button>
+
+      <!-- Colour picker toggle (camera view only) -->
+      {#if showCamera}
+        <button
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold
+                 border transition-all duration-100 select-none touch-none
+                 {pickerMode
+                   ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                   : 'bg-[#1e2129] border-[#2e3340] text-slate-500 hover:text-slate-300'}"
+          on:click={() => pickerMode = !pickerMode}
+          title="Sample a colour from the camera for robot.camera.add_color()"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <path d="M11 2l3 3-7 7-1.5 0.5L6 11l0.5-1.5L11 2z" stroke-linejoin="round"/>
+            <path d="M3 13l2-2" stroke-linecap="round"/>
+            <path d="M9.5 3.5l3 3" stroke-linecap="round"/>
+          </svg>
+          Pick colour
+        </button>
+      {/if}
     </div>
 
     <!-- LIDAR settings row (visible when LIDAR panel is on) -->
@@ -361,12 +384,7 @@
         <div class="flex-1 min-w-0 min-h-0 rounded-xl overflow-hidden border border-[#2e3340]"
              style="background:#000;">
           {#if $connected && $cameraFrame}
-            <img
-              src="data:image/jpeg;base64,{$cameraFrame}"
-              alt="Robot camera"
-              class="w-full h-full object-contain"
-              draggable="false"
-            />
+            <CameraFeed bind:pickerMode />
           {:else}
             <div class="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-600">
               <svg class="w-10 h-10" viewBox="0 0 24 24" fill="none">
