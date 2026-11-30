@@ -61,8 +61,7 @@ class Camera:
         import numpy as np
         cv2 = _cv()
 
-        state = self._conn.get_all_state()
-        frame_b64 = state.get("camera_frame")
+        frame_b64 = self._conn.get_camera_frame()
         if not frame_b64:
             return np.zeros((480, 640, 3), dtype=np.uint8)
         raw = base64.b64decode(frame_b64)

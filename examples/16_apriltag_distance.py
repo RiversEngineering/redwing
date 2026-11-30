@@ -8,10 +8,18 @@ it appears in pixels (pixel_width), you can recover the distance:
 
     distance = (TAG_SIZE_CM × focal_length_px) / pixel_width
 
-FOCAL_PX is the camera's focal length in pixels. The default (600) is
-a reasonable estimate for a 70°-FOV webcam at 640×480. To calibrate it
-precisely, hold a tag at a known distance D_cm and measure pixel_width,
-then compute: FOCAL_PX = pixel_width × D_cm / TAG_SIZE_CM.
+FOCAL_PX is the camera's focal length in pixels, for a 640-pixel-wide
+image (the dashboard's default 640×480). The default (280) is for the
+AR0234 camera with its 2.1 mm wide-angle lens. For a typical ~70°
+webcam use about 450. If you change the camera resolution on the
+dashboard, the code scales FOCAL_PX to match automatically.
+
+To calibrate it precisely, hold a tag at a known distance D_cm at
+640×480 and read pixel_width, then compute:
+    FOCAL_PX = pixel_width × D_cm / TAG_SIZE_CM
+
+Wide-angle lenses bend the image near the edges, so distances are most
+accurate when the tag is near the middle of the picture.
 
 Hardware
 --------
@@ -26,10 +34,8 @@ import numpy as np
 from redwing import Robot
 
 TAG_SIZE_CM = 10.0   # physical side length of the printed tag in cm
-FOCAL_PX    = 600    # camera focal length in pixels (see note above)
+FOCAL_PX    = 280    # focal length in pixels at 640 px wide (see note above)
 TARGET_ID   = 0      # which tag ID to track (or None to track any)
-
-FRAME_WIDTH = 640
 
 robot = Robot()
 cam   = robot.camera
@@ -41,6 +47,8 @@ detector   = cv2.aruco.ArucoDetector(dictionary, cv2.aruco.DetectorParameters())
 
 while True:
     frame = cam.read()
+    frame_width = frame.shape[1]
+    focal_px = FOCAL_PX * frame_width / 640   # scale to the actual resolution
 
     corners, ids, _ = detector.detectMarkers(frame)
 
@@ -61,11 +69,11 @@ while True:
             if pixel_width < 1:
                 continue
 
-            distance_cm = (TAG_SIZE_CM * FOCAL_PX) / pixel_width
+            distance_cm = (TAG_SIZE_CM * focal_px) / pixel_width
 
             # Horizontal offset from image center (+ve = tag is to the right)
             cx = pts[:, 0].mean()
-            lateral_px = cx - FRAME_WIDTH / 2
+            lateral_px = cx - frame_width / 2
 
             cv2.putText(
                 annotated,

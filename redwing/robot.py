@@ -1315,4 +1315,10 @@ class Robot:
             self.stop()
         except Exception:
             pass
+        try:
+            # If the program showed processed frames, put the dashboard back
+            # on the live camera feed instead of freezing on the last one.
+            self._camera.show()
+        except Exception:
+            pass
         self._conn.close()

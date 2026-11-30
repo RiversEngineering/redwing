@@ -60,10 +60,20 @@ class IPCServer:
 
     async def _publish_loop(self):
         interval = 1.0 / STREAM_HZ
+        last_frame_seq = None
         while True:
             async with self._state.lock:
                 msg = self._state.to_ws_message()
                 uart_rx_deltas = self._state.get_uart_rx_deltas()
+            # Camera frame for robot.camera.read(). Sent only when the capture
+            # loop has produced a new one (≤ camera fps, typically 30), not on
+            # every 50 Hz state tick — the library keeps the last frame it got.
+            # Read seq before the frame: if they race, the worst case is the
+            # same frame being sent twice, never a new frame being skipped.
+            frame_seq = self._state.camera_frame_seq
+            if frame_seq != last_frame_seq and self._state.camera_frame_b64:
+                msg["camera_frame"] = self._state.camera_frame_b64
+                last_frame_seq = frame_seq
             if uart_rx_deltas:
                 msg["uart_rx"] = {
                     str(pid): base64.b64encode(data).decode()
@@ -422,6 +432,10 @@ class IPCServer:
     async def _do_reset(self) -> dict:
         ok = await self._rp.reset()
         async with self._state.lock:
+            # A previous program may have left a processed frame on the
+            # dashboard via camera.show(frame) — go back to the live feed.
+            self._state.show_raw = True
+            self._state.camera_override = None
             self._state.config_finalized = False
             self._state.port_config.clear()
             self._state.ports.clear()

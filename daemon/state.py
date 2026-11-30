@@ -118,6 +118,9 @@ class SharedState:
         # Latest camera frame as JPEG bytes (seeded with placeholder by CameraCapture)
         self.camera_frame: bytes | None = None
         self.camera_frame_b64: str = ""   # base64-encoded version for student library
+        # Bumped each time camera_frame_b64 changes, so the ZMQ publish loop
+        # can send a frame to student programs only when it's actually new.
+        self.camera_frame_seq: int = 0
         # If student called camera_show(frame), this holds the override frame
         self.camera_override: bytes | None = None
         self.show_raw: bool = True   # True = show live feed; False = show override

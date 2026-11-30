@@ -224,6 +224,7 @@ class CameraCapture:
             # swap atomic, which is sufficient for a video feed.
             self._state.camera_frame = jpeg_bytes
             self._state.camera_frame_b64 = base64.b64encode(jpeg_bytes).decode()
+            self._state.camera_frame_seq += 1
 
             # Measured capture rate — lets the dashboard show what's actually
             # being achieved, not just what was requested (camera/CPU limits

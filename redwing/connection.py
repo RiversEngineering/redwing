@@ -35,6 +35,10 @@ class Connection:
         self._state: dict = {"ports": {}}
         self._lock = threading.Lock()
         self._uart_rx_bufs: dict[int, bytearray] = {14: bytearray(), 15: bytearray()}
+        # Latest camera frame (base64 JPEG). The daemon only includes it in a
+        # state message when a new frame has been captured, so it's kept here
+        # rather than in _state, which is replaced by every message.
+        self._camera_frame_b64: str | None = None
         self._state_event = threading.Event()   # set each time a new state arrives
         self._connected = False
         self._running = True
@@ -71,6 +75,9 @@ class Connection:
                     elif isinstance(uart_rx, (str, bytes)) and uart_rx:
                         # Legacy single-buffer fallback — assume D7
                         self._uart_rx_bufs[15].extend(base64.b64decode(uart_rx))
+                    frame = msg.pop("camera_frame", None)
+                    if frame:
+                        self._camera_frame_b64 = frame
                     self._state = msg
                     self._connected = True
                 self._state_event.set()  # wake any robot.sleep() waiting for fresh data
@@ -86,6 +93,11 @@ class Connection:
     def get_all_state(self) -> dict:
         with self._lock:
             return dict(self._state)
+
+    def get_camera_frame(self) -> str | None:
+        """Return the latest camera frame as base64 JPEG, or None if none yet."""
+        with self._lock:
+            return self._camera_frame_b64
 
     def wait_for_state(self, predicate, timeout: float = 1.0) -> bool:
         """Block until a received state satisfies *predicate* or *timeout* elapses.

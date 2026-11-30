@@ -8,10 +8,18 @@ it appears in pixels (pixel_width), you can recover the distance:
 
     distance = (TAG_SIZE_CM × focal_length_px) / pixel_width
 
-FOCAL_PX is the camera's focal length in pixels. The default (600) is
-a reasonable estimate for a 70°-FOV webcam at 640×480. To calibrate it
-precisely, hold a tag at a known distance D_cm and measure pixel_width,
-then compute: FOCAL_PX = pixel_width × D_cm / TAG_SIZE_CM.
+FOCAL_PX is the camera's focal length in pixels, for a 640-pixel-wide
+image (the dashboard's default 640×480). The default (280) is for the
+AR0234 camera with its 2.1 mm wide-angle lens. For a typical ~70°
+webcam use about 450. If you change the camera resolution on the
+dashboard, the code scales FOCAL_PX to match automatically.
+
+To calibrate it precisely, hold a tag at a known distance D_cm at
+640×480 and read pixel_width, then compute:
+    FOCAL_PX = pixel_width × D_cm / TAG_SIZE_CM
+
+Wide-angle lenses bend the image near the edges, so distances are most
+accurate when the tag is near the middle of the picture.
 
 Hardware
 --------
@@ -26,10 +34,8 @@ No motors needed. Values are logged to the dashboard.
 <span style="color:#C586C0">from</span> <span style="color:#4EC9B0">redwing</span> <span style="color:#C586C0">import</span> <span style="color:#4EC9B0">Robot</span>
 
 <span style="color:#4FC1FF">TAG_SIZE_CM</span> = <span style="color:#B5CEA8">10.0</span>   <span style="color:#6A9955"># physical side length of the printed tag in cm</span>
-<span style="color:#4FC1FF">FOCAL_PX</span>    = <span style="color:#B5CEA8">600</span>    <span style="color:#6A9955"># camera focal length in pixels (see note above)</span>
+<span style="color:#4FC1FF">FOCAL_PX</span>    = <span style="color:#B5CEA8">280</span>    <span style="color:#6A9955"># focal length in pixels at 640 px wide (see note above)</span>
 <span style="color:#4FC1FF">TARGET_ID</span>   = <span style="color:#B5CEA8">0</span>      <span style="color:#6A9955"># which tag ID to track (or None to track any)</span>
-
-<span style="color:#4FC1FF">FRAME_WIDTH</span> = <span style="color:#B5CEA8">640</span>
 
 <span style="color:#9CDCFE">robot</span> = <span style="color:#4EC9B0">Robot</span>()
 <span style="color:#9CDCFE">cam</span>   = <span style="color:#9CDCFE">robot</span>.<span style="color:#9CDCFE">camera</span>
@@ -41,6 +47,8 @@ No motors needed. Values are logged to the dashboard.
 
 <span style="color:#C586C0">while</span> <span style="color:#569CD6">True</span>:
     <span style="color:#9CDCFE">frame</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()
+    <span style="color:#9CDCFE">frame_width</span> = <span style="color:#9CDCFE">frame</span>.<span style="color:#9CDCFE">shape</span>[<span style="color:#B5CEA8">1</span>]
+    <span style="color:#9CDCFE">focal_px</span> = <span style="color:#4FC1FF">FOCAL_PX</span> * <span style="color:#9CDCFE">frame_width</span> / <span style="color:#B5CEA8">640</span>   <span style="color:#6A9955"># scale to the actual resolution</span>
 
     <span style="color:#9CDCFE">corners</span>, <span style="color:#9CDCFE">ids</span>, <span style="color:#9CDCFE">_</span> = <span style="color:#9CDCFE">detector</span>.<span style="color:#DCDCAA">detectMarkers</span>(<span style="color:#9CDCFE">frame</span>)
 
@@ -61,11 +69,11 @@ No motors needed. Values are logged to the dashboard.
             <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">pixel_width</span> &lt; <span style="color:#B5CEA8">1</span>:
                 <span style="color:#C586C0">continue</span>
 
-            <span style="color:#9CDCFE">distance_cm</span> = (<span style="color:#4FC1FF">TAG_SIZE_CM</span> * <span style="color:#4FC1FF">FOCAL_PX</span>) / <span style="color:#9CDCFE">pixel_width</span>
+            <span style="color:#9CDCFE">distance_cm</span> = (<span style="color:#4FC1FF">TAG_SIZE_CM</span> * <span style="color:#9CDCFE">focal_px</span>) / <span style="color:#9CDCFE">pixel_width</span>
 
             <span style="color:#6A9955"># Horizontal offset from image center (+ve = tag is to the right)</span>
             <span style="color:#9CDCFE">cx</span> = <span style="color:#9CDCFE">pts</span>[:, <span style="color:#B5CEA8">0</span>].<span style="color:#DCDCAA">mean</span>()
-            <span style="color:#9CDCFE">lateral_px</span> = <span style="color:#9CDCFE">cx</span> - <span style="color:#4FC1FF">FRAME_WIDTH</span> / <span style="color:#B5CEA8">2</span>
+            <span style="color:#9CDCFE">lateral_px</span> = <span style="color:#9CDCFE">cx</span> - <span style="color:#9CDCFE">frame_width</span> / <span style="color:#B5CEA8">2</span>
 
             <span style="color:#4EC9B0">cv2</span>.<span style="color:#DCDCAA">putText</span>(
                 <span style="color:#9CDCFE">annotated</span>,
