@@ -1,0 +1,211 @@
+<h2>Redwing Quick Reference: Camera Vision (Colors &amp; AprilTags)</h2>
+
+<p>The camera can find <b>colored objects</b> (blobs) and <b>AprilTags</b> (printed black-and-white markers with an ID number). Both give you back plain Python dictionaries, and they use the same field names wherever they can, so code that steers toward a ball works for a tag too.</p>
+
+<h3>Camera basics</h3>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">cam</span> = <span style="color:#9CDCFE">robot</span>.<span style="color:#9CDCFE">camera</span>
+
+<span style="color:#9CDCFE">frame</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()        <span style="color:#6A9955"># latest picture (a NumPy array, OpenCV BGR format)</span>
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">frame</span>)           <span style="color:#6A9955"># show a picture on the dashboard</span>
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>()                <span style="color:#6A9955"># go back to the live camera feed</span></pre>
+
+<p>Pictures are <b>640×480</b> unless the resolution is changed on the dashboard's System tab. Pixel positions are <code>(x, y)</code> with <code>(0, 0)</code> at the <b>top-left</b>: <code>x</code> grows to the right and <code>y</code> grows <b>downward</b>.</p>
+
+<p><b>Read once, use many times.</b> Every <code>find_…()</code> function reads a new picture if you don't give it one. When you look for several things in the same loop, read one <code>frame</code> and pass it to each call, so they all describe the same moment (and it's faster).</p>
+
+<h3>Directions and signs</h3>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>Field</th><th>Positive (+) means</th><th>Why</th></tr>
+<tr><td><code>"offset_px"</code></td><td>right of centre</td><td>picture coordinates: x grows to the right</td></tr>
+<tr><td><code>"offset"</code></td><td>right of centre (−1.0 = left edge, +1.0 = right edge)</td><td>same, but doesn't depend on resolution</td></tr>
+<tr><td><code>"angle_deg"</code></td><td><b>left</b> of straight ahead</td><td>matches how the robot turns: <code>drive.rotate_by(thing["angle_deg"])</code> turns to face it</td></tr>
+<tr><td><code>"rotation_deg"</code></td><td>tag is tilted counter-clockwise</td><td>same turning direction as the robot</td></tr>
+</table>
+
+<p>Watch out: <code>offset_px</code> and <code>angle_deg</code> have <b>opposite</b> signs. A tag on the right has a positive <code>offset_px</code> and a negative <code>angle_deg</code>.</p>
+
+<h3>Distance and focal length</h3>
+
+<p>Distances use the pin-hole camera rule: an object looks half as wide when it's twice as far away.</p>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">distance</span> = <span style="color:#9CDCFE">real_width_cm</span> * <span style="color:#9CDCFE">focal_px</span> / <span style="color:#9CDCFE">width_px</span></pre>
+
+<p><code>focal_px</code> describes your camera's lens. Set it once, after <code>robot.start()</code>; it's used for every <code>distance_cm</code> and <code>angle_deg</code>, for both colors and tags.</p>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">set_focal_px</span>(<span style="color:#B5CEA8">280</span>)     <span style="color:#6A9955"># AR0234 camera, 2.1 mm wide-angle lens (the default)</span>
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">set_focal_px</span>(<span style="color:#B5CEA8">450</span>)     <span style="color:#6A9955"># a typical ~70° webcam</span></pre>
+
+<p><b>To calibrate it:</b> at 640×480, hold an object of known width <code>W</code> cm at a measured distance <code>D</code> cm, read its <code>width_px</code>, then <code>focal_px = width_px × D / W</code>. The value is for a 640-pixel-wide picture and is scaled automatically at other resolutions.</p>
+
+<ul><li>Distances are most accurate near the <b>middle</b> of the picture. Wide-angle lenses bend the image near the edges.</li><li>A tag seen at a steep angle looks narrower, so it reads as <b>farther</b> away than it is.</li><li>The distance is from the <b>camera</b>, not from the robot's centre.</li></ul>
+
+<h3>Color tracking</h3>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">setup_colors</span>(<span style="color:#9CDCFE">min_area</span>=<span style="color:#B5CEA8">200</span>, <span style="color:#9CDCFE">object_width_cm</span>=<span style="color:#B5CEA8">6.5</span>)   <span style="color:#6A9955"># optional, once</span>
+
+<span style="color:#9CDCFE">frame</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()
+<span style="color:#9CDCFE">blobs</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blobs</span>(<span style="color:#CE9178">"red"</span>, <span style="color:#9CDCFE">frame</span>)       <span style="color:#6A9955"># every red blob, largest first ([] if none)</span>
+<span style="color:#9CDCFE">ball</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blob</span>(<span style="color:#CE9178">"red"</span>, <span style="color:#9CDCFE">frame</span>)        <span style="color:#6A9955"># just the largest (None if none)</span>
+<span style="color:#9CDCFE">both</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blobs</span>([<span style="color:#CE9178">"red"</span>, <span style="color:#CE9178">"blue"</span>], <span style="color:#9CDCFE">frame</span>)   <span style="color:#6A9955"># several colors at once</span>
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_blobs</span>(<span style="color:#9CDCFE">frame</span>, <span style="color:#9CDCFE">blobs</span>))     <span style="color:#6A9955"># box and label each blob</span></pre>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>Function</th><th>What it does</th></tr>
+<tr><td><code>cam.setup_colors(min_area=200, object_width_cm=None)</code></td><td>Optional settings. <code>min_area</code> ignores blobs smaller than this many pixels (at 640×480). <code>object_width_cm</code> is the real width of what you're tracking (e.g. a ball's diameter); without it, <code>distance_cm</code> is <code>None</code>.</td></tr>
+<tr><td><code>cam.find_blobs(color, frame=None)</code></td><td>List of every blob, largest first. Empty list if none.</td></tr>
+<tr><td><code>cam.find_blob(color, frame=None)</code></td><td>The largest blob, or <code>None</code>.</td></tr>
+<tr><td><code>cam.draw_blobs(frame, blobs)</code></td><td>Copy of the picture with each blob boxed and labelled. Also takes one blob or <code>None</code>.</td></tr>
+<tr><td><code>cam.add_color(name, lower, upper)</code></td><td>Save your own color range under a name.</td></tr>
+<tr><td><code>cam.sample_color(frame=None)</code></td><td>Measure the color in the square at the middle of the picture.</td></tr>
+<tr><td><code>cam.draw_color_sample(frame, sample)</code></td><td>Copy of the picture showing that square and the measured color.</td></tr>
+</table>
+
+<p><b>Colors you can use:</b> <code>"red"</code>, <code>"orange"</code>, <code>"yellow"</code>, <code>"green"</code>, <code>"blue"</code>, any name you saved with <code>add_color()</code>, or an HSV range written directly: <code>((h_lo, s_lo, v_lo), (h_hi, s_hi, v_hi))</code>.</p>
+
+<h4>Blob dictionary</h4>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>Key</th><th>Type</th><th>Meaning</th></tr>
+<tr><td><code>"color"</code></td><td>str</td><td>Which color matched (<code>"custom"</code> for an HSV range you passed in directly)</td></tr>
+<tr><td><code>"center"</code></td><td>(x, y)</td><td>Pixel position of the blob's centre</td></tr>
+<tr><td><code>"area"</code></td><td>int</td><td>Size in pixels. Bigger usually means closer.</td></tr>
+<tr><td><code>"box"</code></td><td>(x, y, w, h)</td><td>Bounding rectangle: top-left corner, width and height</td></tr>
+<tr><td><code>"width_px"</code></td><td>int</td><td>Width of that rectangle</td></tr>
+<tr><td><code>"height_px"</code></td><td>int</td><td>Height of that rectangle</td></tr>
+<tr><td><code>"offset_px"</code></td><td>float</td><td>Pixels from the middle of the picture to the centre. <b>+ = right</b></td></tr>
+<tr><td><code>"offset"</code></td><td>float</td><td>Same, from −1.0 (left edge) to +1.0 (right edge)</td></tr>
+<tr><td><code>"angle_deg"</code></td><td>float</td><td>Direction to the blob in degrees. <b>+ = left</b></td></tr>
+<tr><td><code>"distance_cm"</code></td><td>float or None</td><td>Distance from the camera. <code>None</code> unless <code>object_width_cm</code> is set</td></tr>
+<tr><td><code>"circularity"</code></td><td>0.0–1.0</td><td>How round the outline is: 1.0 is a perfect circle, a square is about 0.8, long thin shapes are low. Useful for telling a ball from other things the same color.</td></tr>
+</table>
+
+<h4>Measuring your own color</h4>
+
+<p>Built-in colors are rough guesses, and lighting changes how colors look. Measure the real color of your object instead, either way:</p>
+
+<ul><li><b>Dashboard:</b> click <b>PICK</b> (Overview) or <b>Pick colour</b> (Controller), then click the object. Shift-click or <b>+ Add</b> to sample more spots (e.g. the lit side and the shadowed side). <b>Copy</b> gives you a ready-made <code>cam.add_color(...)</code> line.</li><li><b>In code:</b> run example 18 (<code>18_color_sample.py</code>), hold the object in the white square, and copy the <code>add_color(...)</code> line from the log.</li></ul>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">add_color</span>(<span style="color:#CE9178">"ball"</span>, (<span style="color:#B5CEA8">5</span>, <span style="color:#B5CEA8">140</span>, <span style="color:#B5CEA8">90</span>), (<span style="color:#B5CEA8">29</span>, <span style="color:#B5CEA8">255</span>, <span style="color:#B5CEA8">255</span>))   <span style="color:#6A9955"># paste after robot.start()</span>
+<span style="color:#9CDCFE">ball</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blob</span>(<span style="color:#CE9178">"ball"</span>)</pre>
+
+<p>Colors are written as <b>HSV</b> on OpenCV's scale:</p>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>Part</th><th>Range</th><th>Meaning</th></tr>
+<tr><td>H (hue)</td><td>0–179</td><td>Which color: red ≈ 0 (and 179), orange ≈ 15, yellow ≈ 30, green ≈ 60, blue ≈ 120, purple ≈ 150</td></tr>
+<tr><td>S (saturation)</td><td>0–255</td><td>How strong the color is. Low = pale, grey or white</td></tr>
+<tr><td>V (value)</td><td>0–255</td><td>How bright. Low = dark or black</td></tr>
+</table>
+
+<p>If the lower hue is bigger than the upper hue, the range wraps around: <code>(170, …)</code> to <code>(10, …)</code> means 170–179 <i>and</i> 0–10. That's how red works.</p>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>sample_color() key</th><th>Meaning</th></tr>
+<tr><td><code>"hsv"</code></td><td>Average <code>(h, s, v)</code> in the square</td></tr>
+<tr><td><code>"lower"</code></td><td>Suggested lower bound for <code>add_color()</code></td></tr>
+<tr><td><code>"upper"</code></td><td>Suggested upper bound for <code>add_color()</code></td></tr>
+<tr><td><code>"box"</code></td><td>The sampled square, <code>(x, y, w, h)</code></td></tr>
+<tr><td><code>"reliable"</code></td><td><code>False</code> if the color is too pale, grey or dark to track well</td></tr>
+</table>
+
+<h4>Things to know</h4>
+
+<ul><li>Two objects of the same color that <b>touch</b> in the picture come out as <b>one</b> blob.</li><li>Shadows or reflections can split one object into <b>several</b> blobs. Sampling more spots usually fixes it.</li><li>Anything the same color counts: clothes, posters, the floor. Use <code>min_area</code>, <code>circularity</code> or where the blob is (<code>center</code>) to pick the right one.</li><li>White, grey and black can't be tracked by color: they have no hue.</li></ul>
+
+<h3>AprilTags</h3>
+
+<p>Print tags from the <b>tag36h11</b> family: <a href="https://github.com/AprilRobotics/apriltag-imgs/tree/master/tag36h11">github.com/AprilRobotics/apriltag-imgs</a>. Leave a white margin around each tag; the detector needs it.</p>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">setup_apriltags</span>(<span style="color:#9CDCFE">tag_size_cm</span>=<span style="color:#B5CEA8">10</span>)        <span style="color:#6A9955"># optional, once</span>
+
+<span style="color:#9CDCFE">frame</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()
+<span style="color:#9CDCFE">tags</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_apriltags</span>(<span style="color:#9CDCFE">frame</span>)           <span style="color:#6A9955"># every tag, nearest first ([] if none)</span>
+<span style="color:#9CDCFE">tag</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_apriltag</span>(<span style="color:#B5CEA8">3</span>, <span style="color:#9CDCFE">frame</span>)         <span style="color:#6A9955"># tag number 3 (None if not visible)</span>
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_apriltags</span>(<span style="color:#9CDCFE">frame</span>, <span style="color:#9CDCFE">tags</span>))  <span style="color:#6A9955"># outline and label each tag</span></pre>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>Function</th><th>What it does</th></tr>
+<tr><td><code>cam.setup_apriltags(tag_size_cm=None, focal_px=None, family="36h11")</code></td><td>Optional settings. <code>tag_size_cm</code> is the side of the tag's <b>black square</b> (not including the white margin); without it, <code>distance_cm</code> is <code>None</code>. <code>focal_px</code> does the same as <code>set_focal_px()</code>. <code>family</code> can be <code>"36h11"</code>, <code>"36h10"</code>, <code>"25h9"</code> or <code>"16h5"</code>.</td></tr>
+<tr><td><code>cam.find_apriltags(frame=None)</code></td><td>List of every tag, nearest (largest) first. Empty list if none.</td></tr>
+<tr><td><code>cam.find_apriltag(tag_id, frame=None)</code></td><td>One tag by number, or <code>None</code>. If it appears twice, the nearest.</td></tr>
+<tr><td><code>cam.draw_apriltags(frame, tags)</code></td><td>Copy of the picture with each tag outlined and labelled (red dot = top-left corner). Also takes one tag or <code>None</code>.</td></tr>
+</table>
+
+<h4>Tag dictionary</h4>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>Key</th><th>Type</th><th>Meaning</th></tr>
+<tr><td><code>"id"</code></td><td>int</td><td>The tag's number</td></tr>
+<tr><td><code>"center"</code></td><td>(x, y)</td><td>Pixel position of the tag's centre</td></tr>
+<tr><td><code>"corners"</code></td><td>list of 4 (x, y)</td><td>Corners in the order top-left, top-right, bottom-right, bottom-left, <i>as printed on the tag</i> (so they rotate with it)</td></tr>
+<tr><td><code>"width_px"</code></td><td>float</td><td>How wide the tag looks (average of its top and bottom edges)</td></tr>
+<tr><td><code>"offset_px"</code></td><td>float</td><td>Pixels from the middle of the picture to the centre. <b>+ = right</b></td></tr>
+<tr><td><code>"offset"</code></td><td>float</td><td>Same, from −1.0 (left edge) to +1.0 (right edge)</td></tr>
+<tr><td><code>"angle_deg"</code></td><td>float</td><td>Direction to the tag in degrees. <b>+ = left</b></td></tr>
+<tr><td><code>"distance_cm"</code></td><td>float or None</td><td>Distance from the camera. <code>None</code> unless <code>tag_size_cm</code> is set</td></tr>
+<tr><td><code>"rotation_deg"</code></td><td>float</td><td>How far the tag is tilted in the picture. <b>+ = counter-clockwise</b>, 0 = upright</td></tr>
+</table>
+
+<h4>Things to know</h4>
+
+<ul><li>Tags need to be flat, well lit and not too small in the picture. Roughly 20 pixels wide is the minimum.</li><li>Only the family you set is detected. Tags from other families are ignored.</li><li>AprilTag detection is much slower than color tracking. Looping every 0.05 s is fine; don't run it several times per loop on separate frames.</li></ul>
+
+<h3>Common patterns</h3>
+
+<p>These work the same with a blob or a tag. Always check for <code>None</code> (or an empty list) first: the object isn't always in view.</p>
+
+<h4>Turn to face it (once)</h4>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">tag</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_apriltag</span>(<span style="color:#B5CEA8">0</span>)
+<span style="color:#C586C0">if</span> <span style="color:#9CDCFE">tag</span> <span style="color:#569CD6">is</span> <span style="color:#569CD6">not</span> <span style="color:#569CD6">None</span>:
+    <span style="color:#9CDCFE">drive</span>.<span style="color:#DCDCAA">rotate_by</span>(<span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">"angle_deg"</span>])</pre>
+
+<h4>Keep pointing at it (P-control)</h4>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#4FC1FF">KP</span> = <span style="color:#B5CEA8">1.5</span>    <span style="color:#6A9955"># power per degree</span>
+
+<span style="color:#C586C0">while</span> <span style="color:#569CD6">True</span>:
+    <span style="color:#9CDCFE">ball</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blob</span>(<span style="color:#CE9178">"ball"</span>)
+    <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">ball</span> <span style="color:#569CD6">is</span> <span style="color:#569CD6">None</span>:
+        <span style="color:#9CDCFE">drive</span>.<span style="color:#DCDCAA">drive</span>(<span style="color:#B5CEA8">0</span>, <span style="color:#B5CEA8">25</span>)                   <span style="color:#6A9955"># not in view: spin slowly to search</span>
+    <span style="color:#C586C0">else</span>:
+        <span style="color:#9CDCFE">drive</span>.<span style="color:#DCDCAA">drive</span>(<span style="color:#B5CEA8">0</span>, <span style="color:#4FC1FF">KP</span> * <span style="color:#9CDCFE">ball</span>[<span style="color:#CE9178">"angle_deg"</span>])   <span style="color:#6A9955"># + angle = left = turn left</span>
+    <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">sleep</span>(<span style="color:#B5CEA8">0.05</span>)</pre>
+
+<p>These use a differential drive's <code>drive.drive(forward, turn)</code>. On a mecanum drive use <code>drive.move(vx, 0, omega)</code> instead; <code>omega</code> is + = left too.</p>
+
+<h4>Drive up to it and stop</h4>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#4FC1FF">STOP_CM</span> = <span style="color:#B5CEA8">30</span>
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">setup_apriltags</span>(<span style="color:#9CDCFE">tag_size_cm</span>=<span style="color:#B5CEA8">10</span>)     <span style="color:#6A9955"># needed for distance_cm</span>
+
+<span style="color:#C586C0">while</span> <span style="color:#569CD6">True</span>:
+    <span style="color:#9CDCFE">tag</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_apriltag</span>(<span style="color:#B5CEA8">0</span>)
+    <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">tag</span> <span style="color:#569CD6">is</span> <span style="color:#569CD6">None</span>:
+        <span style="color:#9CDCFE">drive</span>.<span style="color:#DCDCAA">stop</span>()
+    <span style="color:#C586C0">elif</span> <span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">"distance_cm"</span>] &gt; <span style="color:#4FC1FF">STOP_CM</span>:
+        <span style="color:#9CDCFE">drive</span>.<span style="color:#DCDCAA">drive</span>(<span style="color:#B5CEA8">40</span>, <span style="color:#B5CEA8">1.5</span> * <span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">"angle_deg"</span>])   <span style="color:#6A9955"># forward, steering toward it</span>
+    <span style="color:#C586C0">else</span>:
+        <span style="color:#9CDCFE">drive</span>.<span style="color:#DCDCAA">stop</span>()
+        <span style="color:#C586C0">break</span>
+    <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">sleep</span>(<span style="color:#B5CEA8">0.05</span>)</pre>
+
+<h4>Show what the robot sees</h4>
+
+<pre style="background:#1E1E1E;color:#D4D4D4;border-radius:6px;padding:12px 14px;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:14px;line-height:1.5;overflow-x:auto;"><span style="color:#9CDCFE">frame</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()
+<span style="color:#9CDCFE">blobs</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_blobs</span>([<span style="color:#CE9178">"red"</span>, <span style="color:#CE9178">"blue"</span>], <span style="color:#9CDCFE">frame</span>)
+<span style="color:#9CDCFE">tags</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_apriltags</span>(<span style="color:#9CDCFE">frame</span>)
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_apriltags</span>(<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_blobs</span>(<span style="color:#9CDCFE">frame</span>, <span style="color:#9CDCFE">blobs</span>), <span style="color:#9CDCFE">tags</span>))</pre>
+
+<h3>Examples</h3>
+
+<table style="border-collapse:collapse;margin:8px 0;" border="1" cellpadding="6">
+<tr><th>Example</th><th>Shows</th></tr>
+<tr><td><code>12_camera_tracking.py</code></td><td>Pan a servo to follow a color</td></tr>
+<tr><td><code>15_apriltag_detect.py</code></td><td>Find and label every tag</td></tr>
+<tr><td><code>16_apriltag_distance.py</code></td><td>Distance and direction to a tag; calibrating <code>focal_px</code></td></tr>
+<tr><td><code>17_apriltag_navigate.py</code></td><td>Drive up to a tag with two PID controllers</td></tr>
+<tr><td><code>18_color_sample.py</code></td><td>Measure an object's color for <code>add_color()</code></td></tr>
+</table>
