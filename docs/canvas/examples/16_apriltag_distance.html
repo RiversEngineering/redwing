@@ -3,20 +3,23 @@
 Uses the pin-hole camera model to estimate how far away a tag is,
 without needing full camera calibration.
 
-The idea: if you know the tag's real width (TAG_SIZE_CM) and how wide
-it appears in pixels (pixel_width), you can recover the distance:
+The idea: if you know the tag's real width (tag_size_cm) and how wide
+it appears in pixels (width_px), you can recover the distance:
 
-    distance = (TAG_SIZE_CM × focal_length_px) / pixel_width
+    distance = (tag_size_cm × focal_length_px) / width_px
+
+find_apriltags() does this for you once setup_apriltags() knows the tag
+size. Measure the side of the printed tag's black square for TAG_SIZE_CM.
 
 FOCAL_PX is the camera's focal length in pixels, for a 640-pixel-wide
 image (the dashboard's default 640×480). The default (280) is for the
 AR0234 camera with its 2.1 mm wide-angle lens. For a typical ~70°
 webcam use about 450. If you change the camera resolution on the
-dashboard, the code scales FOCAL_PX to match automatically.
+dashboard, the library scales FOCAL_PX to match automatically.
 
 To calibrate it precisely, hold a tag at a known distance D_cm at
-640×480 and read pixel_width, then compute:
-    FOCAL_PX = pixel_width × D_cm / TAG_SIZE_CM
+640×480, read the tag's "width_px", then compute:
+    FOCAL_PX = width_px × D_cm / TAG_SIZE_CM
 
 Wide-angle lenses bend the image near the edges, so distances are most
 accurate when the tag is near the middle of the picture.
@@ -27,9 +30,6 @@ Hardware
 
 No motors needed. Values are logged to the dashboard.
 """</span>
-
-<span style="color:#C586C0">import</span> <span style="color:#4EC9B0">cv2</span>
-<span style="color:#C586C0">import</span> <span style="color:#4EC9B0">numpy</span> <span style="color:#C586C0">as</span> <span style="color:#4EC9B0">np</span>
 
 <span style="color:#C586C0">from</span> <span style="color:#4EC9B0">redwing</span> <span style="color:#C586C0">import</span> <span style="color:#4EC9B0">Robot</span>
 
@@ -42,55 +42,25 @@ No motors needed. Values are logged to the dashboard.
 
 <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">start</span>()
 
-<span style="color:#9CDCFE">dictionary</span> = <span style="color:#4EC9B0">cv2</span>.<span style="color:#9CDCFE">aruco</span>.<span style="color:#DCDCAA">getPredefinedDictionary</span>(<span style="color:#4EC9B0">cv2</span>.<span style="color:#9CDCFE">aruco</span>.<span style="color:#9CDCFE">DICT_APRILTAG_36h11</span>)
-<span style="color:#9CDCFE">detector</span>   = <span style="color:#4EC9B0">cv2</span>.<span style="color:#9CDCFE">aruco</span>.<span style="color:#4EC9B0">ArucoDetector</span>(<span style="color:#9CDCFE">dictionary</span>, <span style="color:#4EC9B0">cv2</span>.<span style="color:#9CDCFE">aruco</span>.<span style="color:#4EC9B0">DetectorParameters</span>())
+<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">setup_apriltags</span>(<span style="color:#9CDCFE">tag_size_cm</span>=<span style="color:#4FC1FF">TAG_SIZE_CM</span>, <span style="color:#9CDCFE">focal_px</span>=<span style="color:#4FC1FF">FOCAL_PX</span>)
 
 <span style="color:#C586C0">while</span> <span style="color:#569CD6">True</span>:
     <span style="color:#9CDCFE">frame</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">read</span>()
-    <span style="color:#9CDCFE">frame_width</span> = <span style="color:#9CDCFE">frame</span>.<span style="color:#9CDCFE">shape</span>[<span style="color:#B5CEA8">1</span>]
-    <span style="color:#9CDCFE">focal_px</span> = <span style="color:#4FC1FF">FOCAL_PX</span> * <span style="color:#9CDCFE">frame_width</span> / <span style="color:#B5CEA8">640</span>   <span style="color:#6A9955"># scale to the actual resolution</span>
 
-    <span style="color:#9CDCFE">corners</span>, <span style="color:#9CDCFE">ids</span>, <span style="color:#9CDCFE">_</span> = <span style="color:#9CDCFE">detector</span>.<span style="color:#DCDCAA">detectMarkers</span>(<span style="color:#9CDCFE">frame</span>)
-
-    <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">ids</span> <span style="color:#569CD6">is</span> <span style="color:#569CD6">not</span> <span style="color:#569CD6">None</span>:
-        <span style="color:#9CDCFE">annotated</span> = <span style="color:#4EC9B0">cv2</span>.<span style="color:#9CDCFE">aruco</span>.<span style="color:#DCDCAA">drawDetectedMarkers</span>(<span style="color:#9CDCFE">frame</span>.<span style="color:#DCDCAA">copy</span>(), <span style="color:#9CDCFE">corners</span>, <span style="color:#9CDCFE">ids</span>)
-
-        <span style="color:#C586C0">for</span> <span style="color:#9CDCFE">i</span>, <span style="color:#9CDCFE">tag_id</span> <span style="color:#569CD6">in</span> <span style="color:#4EC9B0">enumerate</span>(<span style="color:#9CDCFE">ids</span>.<span style="color:#DCDCAA">flatten</span>()):
-            <span style="color:#C586C0">if</span> <span style="color:#4FC1FF">TARGET_ID</span> <span style="color:#569CD6">is</span> <span style="color:#569CD6">not</span> <span style="color:#569CD6">None</span> <span style="color:#569CD6">and</span> <span style="color:#9CDCFE">tag_id</span> != <span style="color:#4FC1FF">TARGET_ID</span>:
-                <span style="color:#C586C0">continue</span>
-
-            <span style="color:#9CDCFE">pts</span> = <span style="color:#9CDCFE">corners</span>[<span style="color:#9CDCFE">i</span>][<span style="color:#B5CEA8">0</span>]   <span style="color:#6A9955"># shape (4, 2): top-left, top-right, bottom-right, bottom-left</span>
-
-            <span style="color:#6A9955"># Average the top and bottom edge widths for a robust pixel_width</span>
-            <span style="color:#9CDCFE">top_w</span>    = <span style="color:#4EC9B0">np</span>.<span style="color:#9CDCFE">linalg</span>.<span style="color:#DCDCAA">norm</span>(<span style="color:#9CDCFE">pts</span>[<span style="color:#B5CEA8">1</span>] - <span style="color:#9CDCFE">pts</span>[<span style="color:#B5CEA8">0</span>])
-            <span style="color:#9CDCFE">bottom_w</span> = <span style="color:#4EC9B0">np</span>.<span style="color:#9CDCFE">linalg</span>.<span style="color:#DCDCAA">norm</span>(<span style="color:#9CDCFE">pts</span>[<span style="color:#B5CEA8">2</span>] - <span style="color:#9CDCFE">pts</span>[<span style="color:#B5CEA8">3</span>])
-            <span style="color:#9CDCFE">pixel_width</span> = (<span style="color:#9CDCFE">top_w</span> + <span style="color:#9CDCFE">bottom_w</span>) / <span style="color:#B5CEA8">2</span>
-
-            <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">pixel_width</span> &lt; <span style="color:#B5CEA8">1</span>:
-                <span style="color:#C586C0">continue</span>
-
-            <span style="color:#9CDCFE">distance_cm</span> = (<span style="color:#4FC1FF">TAG_SIZE_CM</span> * <span style="color:#9CDCFE">focal_px</span>) / <span style="color:#9CDCFE">pixel_width</span>
-
-            <span style="color:#6A9955"># Horizontal offset from image center (+ve = tag is to the right)</span>
-            <span style="color:#9CDCFE">cx</span> = <span style="color:#9CDCFE">pts</span>[:, <span style="color:#B5CEA8">0</span>].<span style="color:#DCDCAA">mean</span>()
-            <span style="color:#9CDCFE">lateral_px</span> = <span style="color:#9CDCFE">cx</span> - <span style="color:#9CDCFE">frame_width</span> / <span style="color:#B5CEA8">2</span>
-
-            <span style="color:#4EC9B0">cv2</span>.<span style="color:#DCDCAA">putText</span>(
-                <span style="color:#9CDCFE">annotated</span>,
-                <span style="color:#569CD6">f</span><span style="color:#CE9178">"</span><span style="color:#CE9178">ID </span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">tag_id</span><span style="color:#569CD6">}</span><span style="color:#CE9178">  </span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">distance_cm</span>:<span style="color:#CE9178">.0f</span><span style="color:#569CD6">}</span><span style="color:#CE9178"> cm</span><span style="color:#CE9178">"</span>,
-                (<span style="color:#4EC9B0">int</span>(<span style="color:#9CDCFE">pts</span>[<span style="color:#B5CEA8">0</span>][<span style="color:#B5CEA8">0</span>]), <span style="color:#4EC9B0">int</span>(<span style="color:#9CDCFE">pts</span>[<span style="color:#B5CEA8">0</span>][<span style="color:#B5CEA8">1</span>]) - <span style="color:#B5CEA8">10</span>),
-                <span style="color:#4EC9B0">cv2</span>.<span style="color:#4FC1FF">FONT_HERSHEY_SIMPLEX</span>, <span style="color:#B5CEA8">0.6</span>, (<span style="color:#B5CEA8">0</span>, <span style="color:#B5CEA8">200</span>, <span style="color:#B5CEA8">255</span>), <span style="color:#B5CEA8">2</span>,
-            )
-
-            <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">log</span>(
-                <span style="color:#569CD6">f</span><span style="color:#CE9178">"</span><span style="color:#CE9178">Tag </span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">tag_id</span><span style="color:#569CD6">}</span><span style="color:#CE9178">: distance=</span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">distance_cm</span>:<span style="color:#CE9178">.1f</span><span style="color:#569CD6">}</span><span style="color:#CE9178"> cm  </span><span style="color:#CE9178">"</span>
-                <span style="color:#569CD6">f</span><span style="color:#CE9178">"</span><span style="color:#CE9178">lateral=</span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">lateral_px</span>:<span style="color:#CE9178">+.0f</span><span style="color:#569CD6">}</span><span style="color:#CE9178"> px</span><span style="color:#CE9178">"</span>
-            )
-            <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"distance_cm"</span>, <span style="color:#9CDCFE">distance_cm</span>)
-            <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"lateral_px"</span>,  <span style="color:#9CDCFE">lateral_px</span>)
-
-        <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">annotated</span>)
+    <span style="color:#C586C0">if</span> <span style="color:#4FC1FF">TARGET_ID</span> <span style="color:#569CD6">is</span> <span style="color:#569CD6">None</span>:
+        <span style="color:#9CDCFE">tags</span> = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_apriltags</span>(<span style="color:#9CDCFE">frame</span>)      <span style="color:#6A9955"># every tag, nearest first</span>
     <span style="color:#C586C0">else</span>:
-        <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">frame</span>)
+        <span style="color:#9CDCFE">tag</span>  = <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">find_apriltag</span>(<span style="color:#4FC1FF">TARGET_ID</span>, <span style="color:#9CDCFE">frame</span>)
+        <span style="color:#9CDCFE">tags</span> = [<span style="color:#9CDCFE">tag</span>] <span style="color:#C586C0">if</span> <span style="color:#9CDCFE">tag</span> <span style="color:#C586C0">else</span> []
+
+    <span style="color:#C586C0">for</span> <span style="color:#9CDCFE">tag</span> <span style="color:#569CD6">in</span> <span style="color:#9CDCFE">tags</span>:
+        <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">log</span>(
+            <span style="color:#569CD6">f</span><span style="color:#CE9178">"</span><span style="color:#CE9178">Tag </span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">'id'</span>]<span style="color:#569CD6">}</span><span style="color:#CE9178">: distance=</span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">'distance_cm'</span>]:<span style="color:#CE9178">.1f</span><span style="color:#569CD6">}</span><span style="color:#CE9178"> cm  </span><span style="color:#CE9178">"</span>
+            <span style="color:#569CD6">f</span><span style="color:#CE9178">"</span><span style="color:#CE9178">angle=</span><span style="color:#569CD6">{</span><span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">'angle_deg'</span>]:<span style="color:#CE9178">+.1f</span><span style="color:#569CD6">}</span><span style="color:#CE9178">°  (+ = left)</span><span style="color:#CE9178">"</span>
+        )
+        <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"distance_cm"</span>, <span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">"distance_cm"</span>])
+        <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">plot</span>(<span style="color:#CE9178">"angle_deg"</span>,   <span style="color:#9CDCFE">tag</span>[<span style="color:#CE9178">"angle_deg"</span>])
+
+    <span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">show</span>(<span style="color:#9CDCFE">cam</span>.<span style="color:#DCDCAA">draw_apriltags</span>(<span style="color:#9CDCFE">frame</span>, <span style="color:#9CDCFE">tags</span>))
 
     <span style="color:#9CDCFE">robot</span>.<span style="color:#DCDCAA">sleep</span>(<span style="color:#B5CEA8">0.05</span>)</pre>

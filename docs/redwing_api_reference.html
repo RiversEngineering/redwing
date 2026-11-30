@@ -236,11 +236,23 @@ cam.show(frame)                          # show a processed frame instead
 mask = cam.color_mask(frame, "red")      # "red"/"green"/"blue"/"yellow"/"orange"
 x, y, area = cam.find_largest_contour(mask)   # (None, None, 0) if nothing found
 </code></pre>
-<p class="note">AprilTags aren't a Redwing wrapper &mdash; use OpenCV's ArUco module directly:</p>
-<pre><code>import cv2
-dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)
-detector   = cv2.aruco.ArucoDetector(dictionary, cv2.aruco.DetectorParameters())
-corners, ids, _ = detector.detectMarkers(frame)
+<p class="note">AprilTags (36h11 by default). Each tag is a dict; the list is nearest first, <code>[]</code> if none:</p>
+<pre><code>cam.setup_apriltags(tag_size_cm=10, focal_px=280)   # once; focal_px is for 640 px wide, auto-scaled
+                                                    # 280 = AR0234 2.1 mm lens, ~450 = typical 70&deg; webcam
+                                                    # family="36h11" / "36h10" / "25h9" / "16h5"
+tags = cam.find_apriltags(frame)          # frame optional (reads the camera if left out)
+tag  = cam.find_apriltag(3, frame)        # one tag by ID, or None
+cam.show(cam.draw_apriltags(frame, tags)) # outline + label; also takes one tag or None
+
+tag["id"]            # tag number
+tag["center"]        # (x, y) pixels
+tag["corners"]       # [(x, y)] &times; 4: top-left, top-right, bottom-right, bottom-left
+tag["width_px"]      # apparent width in pixels
+tag["offset_px"]     # pixels from image centre, + = right
+tag["offset"]        # same, -1.0 (left edge) &hellip; +1.0 (right edge)
+tag["angle_deg"]     # direction to the tag, + = LEFT (CCW): drive.rotate_by(tag["angle_deg"]) faces it
+tag["distance_cm"]   # None unless tag_size_cm was set
+tag["rotation_deg"]  # tilt in the picture, + = CCW
 </code></pre>
 
 <h2>PCA9685 expansion channels (P0&ndash;P15)</h2>
